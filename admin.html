@@ -1292,6 +1292,8 @@ async function carregarMensagens() {
     }
 }
 
+/* ENVIO DE RESPOSTAS COM NOTIFICAÇÃO POR E-MAIL */
+
 async function enviarResposta() {
     const texto = $("replyText").value.trim();
 
@@ -1312,21 +1314,41 @@ async function enviarResposta() {
     $("messageFeedback").textContent = "";
 
     try {
-        const { error } = await supabase
+        const { data: mensagemSalva, error } = await supabase
             .from("mensagens")
             .insert({
                 user_id: clienteSelecionado,
                 autor_id: usuarioAdmin.id,
                 mensagem: texto
-            });
+            })
+            .select("id")
+            .single();
 
         if (error) throw error;
+
+        const { error: notificacaoError } = await supabase.functions.invoke(
+            "notificar-mensagem",
+            {
+                body: {
+                    message_id: mensagemSalva.id
+                }
+            }
+        );
+
+        if (notificacaoError) {
+            console.error(
+                "A resposta foi salva, mas a notificação por e-mail falhou:",
+                notificacaoError
+            );
+        }
 
         $("replyText").value = "";
 
         await carregarMensagens();
 
-        $("messageFeedback").textContent = "Resposta enviada.";
+        $("messageFeedback").textContent = notificacaoError
+            ? "Resposta enviada. Não foi possível enviar o aviso por e-mail."
+            : "Resposta enviada e aviso por e-mail solicitado ao cliente.";
 
     } catch (e) {
         console.error("Erro ao enviar resposta:", e);
