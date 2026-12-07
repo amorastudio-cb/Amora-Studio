@@ -509,16 +509,35 @@
                 "E-mail informado: " + email + "\n\n" +
                 "Mensagem:\n" + message;
 
-            const { error: insertError } = await supabase
+            // Salva a mensagem e retorna seu ID.
+            const { data: mensagemSalva, error: insertError } = await supabase
                 .from("mensagens")
                 .insert({
                     user_id: usuario.id,
                     autor_id: usuario.id,
                     mensagem: mensagemCompleta
-                });
+                })
+                .select("id")
+                .single();
 
             if (insertError) {
                 throw insertError;
+            }
+
+            // Envia a notificação por e-mail à Amora Studio.
+            // Se a notificação falhar, a mensagem continua salva.
+            const { error: notificacaoError } =
+                await supabase.functions.invoke("notificar-mensagem", {
+                    body: {
+                        message_id: mensagemSalva.id
+                    }
+                });
+
+            if (notificacaoError) {
+                console.error(
+                    "A mensagem foi salva, mas a notificação por e-mail falhou:",
+                    notificacaoError
+                );
             }
 
             contactForm.reset();
